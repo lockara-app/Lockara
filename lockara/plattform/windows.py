@@ -314,6 +314,18 @@ def vorschau(dateipfad):
     datei_oeffnen(dateipfad)
 
 
+def drucken(dateipfad):
+    """Schickt die Datei an den Standarddrucker - ueber das Programm, das
+    fuer den Dateityp zustaendig ist ("Drucken" im Kontextmenue)."""
+    if not dateipfad or not os.path.exists(dateipfad):
+        return False, "Datei nicht gefunden"
+    try:
+        os.startfile(dateipfad, "print")  # type: ignore[attr-defined]
+        return True, ""
+    except Exception as e:
+        return False, str(e)
+
+
 def app_pfad():
     """Pfad, mit dem sich Lockara selbst erneut starten laesst: die
     .exe, beim Start aus dem Quelltext der Pfad des Skripts."""

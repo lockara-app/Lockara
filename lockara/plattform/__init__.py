@@ -42,6 +42,7 @@ benachrichtigung = _system.benachrichtigung
 datei_oeffnen = _system.datei_oeffnen
 im_dateimanager_zeigen = _system.im_dateimanager_zeigen
 vorschau = _system.vorschau
+drucken = _system.drucken
 app_pfad = _system.app_pfad
 autostart_aktiv = _system.autostart_aktiv
 autostart_setzen = _system.autostart_setzen
