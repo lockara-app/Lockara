@@ -35,7 +35,6 @@ import os
 import re
 import sys
 import threading
-import urllib.parse
 import webbrowser
 from tkinter import filedialog
 
@@ -43,7 +42,6 @@ import customtkinter as ctk
 
 from lockara import plattform, version
 from lockara.kern import bericht, lizenz
-from lockara.kern.rueckmeldung import RUECKMELDUNG_ADRESSE
 from lockara.kern import personensuche as ps
 from lockara.oberflaeche import farben
 from lockara.oberflaeche.i18n import aktuelle_sprache, t
@@ -209,11 +207,18 @@ def _freigeschaltet(app, top, stand):
     _Personensuche(app, top, name, hinweis, stand.gueltig_bis if stand.ist_test else None)
 
 
+TESTLIZENZ_SEITE = "https://lockara.de/testlizenz"
+
+
 def anfrage_link():
-    """mailto-Link fuer die Anfrage einer Testlizenz."""
-    return (f"mailto:{RUECKMELDUNG_ADRESSE}"
-            f"?subject={urllib.parse.quote(t('person.mail_subject'))}"
-            f"&body={urllib.parse.quote(t('person.mail_body'))}")
+    """Seite, auf der die Testlizenz sofort ausgestellt wird (ab 1.3.0).
+
+    Frueher ein mailto-Link: Die Anfrage landete im Postfach und musste von
+    Hand beantwortet werden - wer abends testen wollte, wartete bis zum
+    naechsten Tag. Die Seite (website/functions/api/testlizenz.js) stellt
+    die Lizenz selbst aus und zeigt den Code sofort an."""
+    sprache = "en" if aktuelle_sprache() == "en" else "de"
+    return TESTLIZENZ_SEITE + ("?sprache=en" if sprache == "en" else "")
 
 
 def _gesperrt(app, top, stand):

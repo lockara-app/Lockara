@@ -1284,7 +1284,8 @@ class Hauptfenster(ctk.CTk):
         """
         def _hintergrund():
             try:
-                neueste_version, notizen = updates.neueste_fassung_abfragen()
+                neueste_version, notizen = updates.neueste_fassung_abfragen(
+                    einstellungen.installations_id())
             except Exception as e:
                 if manuell:
                     self.after(0, lambda e=e: self._update_fehlgeschlagen(e))

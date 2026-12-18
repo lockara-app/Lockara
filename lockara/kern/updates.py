@@ -9,6 +9,7 @@ meldungen.py, der Anstoss kommt aus dem Hauptfenster.
 
 import json
 import re
+import sys
 import urllib.error
 import urllib.request
 
@@ -29,6 +30,15 @@ from lockara import version
 # Abstand. Ein Zugangsschlüssel würde das Limit anheben, hat aber in einer
 # ausgelieferten App nichts zu suchen - er wäre auslesbar.
 GITHUB_RELEASES_API = "https://api.github.com/repos/lockara-app/Lockara/releases/latest"
+
+# Ab 1.3.0 fragt die App zuerst die eigene Adresse (website/functions/api/
+# version.js). Die holt die neueste Fassung ihrerseits bei GitHub und zaehlt
+# dabei mit, wie viele Installationen pro Tag starten - ohne IP-Adresse, nur
+# mit der zufaelligen Installationsnummer (einstellungen.installations_id),
+# Version und Betriebssystem. Antwortet sie nicht (Bot-Schutz, Stoerung),
+# geht die Pruefung wie bisher direkt an GitHub. Ein Ausfall der eigenen
+# Adresse verhindert also nie den Update-Hinweis.
+LOCKARA_VERSION_API = "https://lockara.de/api/version"
 
 # Wohin der "Herunterladen"-Knopf im Update-Fenster fuehrt.
 #
@@ -102,13 +112,55 @@ def version_tuple(v):
     return tuple(teile)
 
 
-def neueste_fassung_abfragen():
-    """Fragt GitHub nach dem neuesten Release.
+def betriebssystem():
+    """Grobe Angabe fuer die Zaehlung: mac, windows oder linux."""
+    if sys.platform == "darwin":
+        return "mac"
+    if sys.platform.startswith("win"):
+        return "windows"
+    return "linux"
+
+
+def _eigene_adresse_fragen(installations_id):
+    """Fragt lockara.de nach der neuesten Fassung; zaehlt dabei den Start."""
+    nutzdaten = json.dumps({
+        "id": installations_id,
+        "version": version.APP_VERSION,
+        "system": betriebssystem(),
+    }).encode("utf-8")
+    anfrage = urllib.request.Request(
+        LOCKARA_VERSION_API,
+        data=nutzdaten,
+        method="POST",
+        headers={
+            "User-Agent": f"Lockara/{version.APP_VERSION}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(anfrage, timeout=UPDATE_CHECK_TIMEOUT_SEK) as antwort:
+        daten = json.loads(antwort.read().decode("utf-8"))
+    neueste = str(daten.get("version", "")).strip().lstrip("vV")
+    if not re.match(r"^\d+(\.\d+)*$", neueste):
+        raise ValueError(f"Unerwartete Antwort von lockara.de: {neueste!r}")
+    return neueste, release_notizen(daten.get("notizen", ""))
+
+
+def neueste_fassung_abfragen(installations_id=None):
+    """Fragt nach der neuesten Fassung: zuerst lockara.de, sonst GitHub.
+
+    installations_id: ohne Angabe wird nur GitHub gefragt (z. B. in Tests),
+    dann wird auch nichts gezaehlt.
 
     Rueckgabe: (versionsnummer, notizen) - z. B. ("1.0.7", "• Behebt ...").
     Wirft bei jedem Fehler (kein Netz, GitHub gestoert, Anfragelimit) eine
     Ausnahme; was damit geschieht, entscheidet der Aufrufer.
     """
+    if installations_id:
+        try:
+            return _eigene_adresse_fragen(installations_id)
+        except Exception:
+            pass  # weiter mit GitHub
     # Mit eigenem User-Agent anfragen. Ohne einen solchen sendet urllib
     # "Python-urllib/3.x", und Schutzmechanismen vor automatisierten
     # Zugriffen - bei Cloudflare etwa der Bot-Schutz - weisen solche

@@ -9,6 +9,7 @@ Die Dateien liegen im Datenordner des Systems, siehe pfade.py.
 
 import json
 import os
+import uuid
 
 from lockara.kern.pfade import CONFIG_FILE, FAVORITEN_FILE, VERLAUF_FILE
 
@@ -75,8 +76,9 @@ def automatische_updatepruefung():
     """Ob Lockara beim Start nach einer neuen Fassung fragt.
 
     Das ist die EINZIGE Verbindung, die das Programm von sich aus aufbaut
-    (kern/updates.py: eine Anfrage an api.github.com, uebertragen werden
-    nur IP-Adresse und Programmversion, nichts aus den Dateien). Kanzleien
+    (kern/updates.py: eine Anfrage an lockara.de, ersatzweise an
+    api.github.com. Uebertragen werden Programmversion, Betriebssystem und
+    eine zufaellige Installationsnummer, nichts aus den Dateien). Kanzleien
     und ihre IT wollen das abschalten koennen - in den Einstellungen oder
     vorab per config.json: "update_pruefung": false. Ohne Eintrag: an."""
     return lade_config().get("update_pruefung", True) is not False
@@ -86,6 +88,27 @@ def setze_automatische_updatepruefung(an):
     config = lade_config()
     config["update_pruefung"] = bool(an)
     speichere_config(config)
+
+
+def installations_id():
+    """Zufaellige Nummer dieser Installation, fuer die Nutzungszaehlung.
+
+    Wird beim ersten Aufruf erzeugt und in der config.json gemerkt. Sie
+    enthaelt nichts ueber den Rechner oder die Person (uuid4 = reiner
+    Zufall) und dient nur dazu, auf dem Server zwei Starts desselben
+    Rechners nicht als zwei Nutzer zu zaehlen. Wer die Update-Pruefung
+    abschaltet, schickt sie nie los."""
+    config = lade_config()
+    wert = config.get("installations_id")
+    if isinstance(wert, str) and len(wert) == 32:
+        return wert
+    wert = uuid.uuid4().hex
+    config["installations_id"] = wert
+    try:
+        speichere_config(config)
+    except OSError:
+        pass
+    return wert
 
 
 def ueberwachte_ordner():
