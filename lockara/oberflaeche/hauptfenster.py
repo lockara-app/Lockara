@@ -68,6 +68,7 @@ DATEITYP_GRUPPEN = {
     "Excel": {".xlsx"},
     "PowerPoint": {".pptx"},
     "Text": {".txt", ".md"},
+    "E-Mail": {".eml", ".msg"},
 }
 
 

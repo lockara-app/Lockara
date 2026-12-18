@@ -119,6 +119,8 @@ BADGE_FARBEN = {
     ".pptx": ("#8f5a30", "#ffffff"),   # 5.72:1
     ".txt":  ("#5c6470", "#ffffff"),   # 5.98:1
     ".md":   ("#6b5a7d", "#ffffff"),   # 6.21:1
+    ".eml":  ("#2f6b70", "#ffffff"),   # 6.07:1, E-Mails (ab 1.3.0)
+    ".msg":  ("#2f6b70", "#ffffff"),
 }
 
 # Fuer Endungen, die in der Zuordnung oben nicht vorkommen.
