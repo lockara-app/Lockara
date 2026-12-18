@@ -63,6 +63,9 @@ jobs:
       - name: Robustheitstest
         run: python -m tests.test_robustheit
 
+      - name: Scan-Eingang
+        run: python -m tests.test_scaneingang
+
   suchqualitaet:
     name: Suchqualitaet (Linux)
     runs-on: ubuntu-latest

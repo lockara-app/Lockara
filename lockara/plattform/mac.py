@@ -380,6 +380,33 @@ def vorschau(dateipfad):
         print(f"[Vorschau Fehler] {e}")
 
 
+# Diese Formate druckt CUPS (lp) selbst. Alles andere (Word, Excel,
+# PowerPoint) muss das Programm drucken, das die Datei oeffnet.
+_LP_FORMATE = (".pdf", ".txt", ".md", ".png", ".jpg", ".jpeg", ".tif", ".tiff")
+
+
+def drucken(dateipfad):
+    """Schickt die Datei an den Standarddrucker. Gibt (ok, fehlertext)
+    zurueck. Ist der Drucker gerade aus, wartet der Auftrag in der
+    Warteschlange von macOS und wird gedruckt, sobald er erreichbar ist."""
+    if not dateipfad or not os.path.exists(dateipfad):
+        return False, "Datei nicht gefunden"
+    try:
+        if os.path.splitext(dateipfad)[1].lower() in _LP_FORMATE:
+            erg = subprocess.run(["lp", "--", dateipfad], capture_output=True, text=True, timeout=15)
+            if erg.returncode != 0:
+                meldung = (erg.stderr or erg.stdout).strip()
+                return False, meldung or f"lp: Fehlercode {erg.returncode}"
+            return True, ""
+        # Word & Co.: Finder bittet das zustaendige Programm ums Drucken.
+        pfad = dateipfad.replace("\\", "\\\\").replace('"', '\\"')
+        script = f'tell application "Finder" to print (POSIX file "{pfad}" as alias)'
+        _still_ausfuehren(["osascript", "-e", script])
+        return True, ""
+    except Exception as e:
+        return False, str(e)
+
+
 def app_pfad():
     """Pfad, mit dem sich Lockara selbst erneut starten laesst.
 
