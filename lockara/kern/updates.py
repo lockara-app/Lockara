@@ -36,7 +36,9 @@ GITHUB_RELEASES_API = "https://api.github.com/repos/lockara-app/Lockara/releases
 # dabei mit, wie viele Installationen pro Tag starten - ohne IP-Adresse, nur
 # mit der zufaelligen Installationsnummer (einstellungen.installations_id),
 # Version und Betriebssystem. Antwortet sie nicht (Bot-Schutz, Stoerung),
-# geht die Pruefung wie bisher direkt an GitHub. Ein Ausfall der eigenen
+# geht die Pruefung wie bisher direkt an GitHub. Die Installationsnummer
+# geht nur mit Einwilligung mit (Frage beim Start, Schalter in den
+# Einstellungen); ohne sie zaehlt der Server nichts. Ein Ausfall der eigenen
 # Adresse verhindert also nie den Update-Hinweis.
 LOCKARA_VERSION_API = "https://lockara.de/api/version"
 
@@ -123,11 +125,10 @@ def betriebssystem():
 
 def _eigene_adresse_fragen(installations_id):
     """Fragt lockara.de nach der neuesten Fassung; zaehlt dabei den Start."""
-    nutzdaten = json.dumps({
-        "id": installations_id,
-        "version": version.APP_VERSION,
-        "system": betriebssystem(),
-    }).encode("utf-8")
+    daten_senden = {"version": version.APP_VERSION, "system": betriebssystem()}
+    if installations_id:
+        daten_senden["id"] = installations_id
+    nutzdaten = json.dumps(daten_senden).encode("utf-8")
     anfrage = urllib.request.Request(
         LOCKARA_VERSION_API,
         data=nutzdaten,
@@ -146,17 +147,17 @@ def _eigene_adresse_fragen(installations_id):
     return neueste, release_notizen(daten.get("notizen", ""))
 
 
-def neueste_fassung_abfragen(installations_id=None):
+def neueste_fassung_abfragen(installations_id=None, eigene_adresse=True):
     """Fragt nach der neuesten Fassung: zuerst lockara.de, sonst GitHub.
 
-    installations_id: ohne Angabe wird nur GitHub gefragt (z. B. in Tests),
-    dann wird auch nichts gezaehlt.
+    installations_id: nur mit Einwilligung (einstellungen.nutzungszaehlung);
+    ohne sie zaehlt der Server nichts. eigene_adresse=False fragt nur GitHub.
 
     Rueckgabe: (versionsnummer, notizen) - z. B. ("1.0.7", "• Behebt ...").
     Wirft bei jedem Fehler (kein Netz, GitHub gestoert, Anfragelimit) eine
     Ausnahme; was damit geschieht, entscheidet der Aufrufer.
     """
-    if installations_id:
+    if eigene_adresse:
         try:
             return _eigene_adresse_fragen(installations_id)
         except Exception:

@@ -105,6 +105,16 @@ def oeffnen(app):
         text_color="#78909c", justify="left", wraplength=400
     ).pack(padx=4, pady=(0, 4), anchor="w")
 
+    zaehl_var = ctk.BooleanVar(value=bool(einstellungen.nutzungszaehlung()))
+    ctk.CTkCheckBox(
+        tab_allgemein, text=t("settings.count_checkbox"), variable=zaehl_var,
+        command=lambda: einstellungen.setze_nutzungszaehlung(zaehl_var.get())
+    ).pack(padx=4, pady=(8, 2), anchor="w")
+    ctk.CTkLabel(
+        tab_allgemein, text=t("settings.count_hint"), font=("Helvetica", 10),
+        text_color="#78909c", justify="left", wraplength=400
+    ).pack(padx=4, pady=(0, 4), anchor="w")
+
     # ---- Scanner (Scan-Eingang) ----
     _scanner_tab(app, tab_scanner)
 

@@ -553,7 +553,15 @@ class Hauptfenster(ctk.CTk):
         # Abschaltbar (Einstellungen bzw. config.json) - siehe
         # einstellungen.automatische_updatepruefung().
         if einstellungen.automatische_updatepruefung():
-            self.pruefe_auf_updates(manuell=False)
+            if (einstellungen.nutzungszaehlung() is None and not self.ist_erster_start):
+                # Einmalig fragen (ab 1.3.0). Beim allerersten Start nicht:
+                # da steht schon die Einfuehrung im Vordergrund - dann eben
+                # beim naechsten Start. Die Pruefung laeuft erst nach der
+                # Antwort, damit die Nummer ggf. schon mitgeht.
+                self.after(1500, lambda: meldungen.nutzungszaehlung_fragen(
+                    self, lambda: self.pruefe_auf_updates(manuell=False)))
+            else:
+                self.pruefe_auf_updates(manuell=False)
         self.pruefe_index_passt()
 
         if self.ist_erster_start:
@@ -1284,8 +1292,9 @@ class Hauptfenster(ctk.CTk):
         """
         def _hintergrund():
             try:
-                neueste_version, notizen = updates.neueste_fassung_abfragen(
-                    einstellungen.installations_id())
+                nummer = (einstellungen.installations_id()
+                          if einstellungen.nutzungszaehlung() else None)
+                neueste_version, notizen = updates.neueste_fassung_abfragen(nummer)
             except Exception as e:
                 if manuell:
                     self.after(0, lambda e=e: self._update_fehlgeschlagen(e))
