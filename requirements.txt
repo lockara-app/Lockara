@@ -54,6 +54,7 @@ pdfplumber
 python-docx
 openpyxl
 python-pptx
+olefile                                     # Outlook-.msg lesen (BSD-Lizenz)
 
 # --- Ordnerueberwachung ---
 watchdog

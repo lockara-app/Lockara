@@ -29,13 +29,19 @@ TEXT_SCHLUESSEL = (
     "keine_funde", "abgebrochen", "nicht_lesbar_titel", "nicht_lesbar_text",
     "hinweis_titel", "hinweis_text", "seite", "weitere_stellen", "datum_format",
     "merkmale",
-) + tuple(f"stufe_{s}" for s in ps.STUFEN) + tuple(f"stufe_{s}_erklaerung" for s in ps.STUFEN)
+    # ab 1.3.0
+    "weiterer_name", "eingang", "frist", "frist_verlaengert", "pruefer",
+    "entscheidungen", "entscheidung", "dritte", "nur_datum_format",
+) + tuple(f"entscheidung_{e or 'offen'}" for e in ps.ENTSCHEIDUNGEN) + tuple(
+    f"dritte_{a}" for a in (ps.DRITTE_EMAIL, ps.DRITTE_TELEFON, ps.DRITTE_IBAN)) + tuple(f"stufe_{s}" for s in ps.STUFEN) + tuple(f"stufe_{s}_erklaerung" for s in ps.STUFEN)
 
 # So viele Fundstellen je Datei stehen im Bericht; der Rest wird gezaehlt.
 STELLEN_IM_BERICHT = 3
 
 _AKZENT = "#c0392b"     # das Aktenrot der App
 _GRAU = "#5f6b76"
+_ENTSCHEIDUNGSFARBE = {ps.OFFEN: _GRAU, ps.BESTAETIGT: "#2e7d32",
+                       ps.KEIN_BEZUG: _GRAU, ps.ZURUECKGEHALTEN: "#ef6c00"}
 _STUFENFARBE = {ps.SICHER: "#2e7d32", ps.WAHRSCHEINLICH: "#ef6c00", ps.PRUEFEN: "#5f6b76"}
 
 
@@ -101,6 +107,8 @@ def schreiben(pfad, ergebnis, texte, merkmal_namen, version, lizenznehmer=""):
 
     e = lambda s: escape(str(s))
     datum = lambda d: d.strftime(texte["datum_format"]) if d else "–"
+    tag = lambda d: d.strftime(texte["nur_datum_format"]) if d else "–"
+    entscheidung_text = lambda x: texte[f"entscheidung_{x or 'offen'}"]
     stufe_text = lambda s: texte[f"stufe_{s}"]
 
     teile = []
@@ -113,6 +121,9 @@ def schreiben(pfad, ergebnis, texte, merkmal_namen, version, lizenznehmer=""):
         (texte["erstellt"], datum(ergebnis.zeitpunkt)),
         (texte["gesucht"], ergebnis.person.name.strip()),
     ]
+    for n in ergebnis.person.weitere_namen:
+        if n.strip():
+            zeilen.append((texte["weiterer_name"], n.strip()))
     for bez, wert in angaben_liste(ergebnis.person, merkmal_namen):
         zeilen.append((bez, wert))
     zeilen += [
@@ -123,6 +134,12 @@ def schreiben(pfad, ergebnis, texte, merkmal_namen, version, lizenznehmer=""):
     ]
     if lizenznehmer:
         zeilen.append((texte["lizenznehmer"], lizenznehmer))
+    if ergebnis.eingang:
+        zeilen.append((texte["eingang"], tag(ergebnis.eingang)))
+        zeilen.append((texte["frist"], tag(ergebnis.frist_bis)))
+        zeilen.append((texte["frist_verlaengert"], tag(ergebnis.frist_verlaengert_bis)))
+    if ergebnis.pruefer.strip():
+        zeilen.append((texte["pruefer"], ergebnis.pruefer.strip()))
     tabelle = Table(
         [[Paragraph(e(a), s_zelle_k), Paragraph(e(b).replace("\n", "<br/>"), s_text)] for a, b in zeilen],
         colWidths=[42 * mm, None])
@@ -143,6 +160,11 @@ def schreiben(pfad, ergebnis, texte, merkmal_namen, version, lizenznehmer=""):
         teile.append(Paragraph(f'<font color="{_AKZENT}">{e(texte["abgebrochen"])}</font>', s_text))
     if not ergebnis.funde:
         teile.append(Paragraph(e(texte["keine_funde"]), s_text))
+    elif any(f.entscheidung for f in ergebnis.funde):
+        zaehlung = {x: sum(1 for f in ergebnis.funde if f.entscheidung == x) for x in ps.ENTSCHEIDUNGEN}
+        teile.append(Paragraph(e(texte["entscheidungen"].format(
+            bestaetigt=zaehlung[ps.BESTAETIGT], kein_bezug=zaehlung[ps.KEIN_BEZUG],
+            zurueckgehalten=zaehlung[ps.ZURUECKGEHALTEN], offen=zaehlung[ps.OFFEN])), s_text))
 
     # --- Funde je Stufe ---
     for stufe in ps.STUFEN:
@@ -158,6 +180,13 @@ def schreiben(pfad, ergebnis, texte, merkmal_namen, version, lizenznehmer=""):
                      Paragraph(e(os.path.dirname(f.datei)), s_klein)]
             block.append(Paragraph(e(texte["merkmale"]) + " " + e(", ".join(
                 merkmal_namen[m] for m in ps.merkmale_zum_zeigen(f.merkmale))), s_klein))
+            if f.entscheidung or any(x.entscheidung for x in ergebnis.funde):
+                farbe_e = _ENTSCHEIDUNGSFARBE[f.entscheidung]
+                block.append(Paragraph(e(texte["entscheidung"]) + f' <font color="{farbe_e}"><b>'
+                                       f'<font name="{fett}">{e(entscheidung_text(f.entscheidung))}</font></b></font>', s_klein))
+            if f.dritte:
+                arten = ", ".join(texte[f"dritte_{a}"].format(n=n) for a, n in sorted(f.dritte.items()))
+                block.append(Paragraph(f'<font color="{_AKZENT}">' + e(texte["dritte"].format(arten=arten)) + "</font>", s_klein))
             for s in f.stellen[:STELLEN_IM_BERICHT]:
                 block.append(Paragraph(f"{e(s.vor)}<b><font name='{fett}'>{e(s.treffer)}</font></b>{e(s.nach)}", s_stelle))
             rest = len(f.stellen) - STELLEN_IM_BERICHT

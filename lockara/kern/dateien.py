@@ -11,9 +11,9 @@ Modell.
 import os
 import re
 
-from lockara.kern import ocr
+from lockara.kern import emails, ocr
 
-UNTERSTUETZT = (".txt", ".md", ".pdf", ".docx", ".xlsx", ".pptx")
+UNTERSTUETZT = (".txt", ".md", ".pdf", ".docx", ".xlsx", ".pptx", ".eml", ".msg")
 
 # Ordnernamen, die NIE mitindexiert werden sollen, egal wo sie im
 # durchsuchten Ordnerbaum auftauchen. Das sind App-eigene/Bibliotheks-
@@ -170,6 +170,10 @@ def lies_datei(pfad):
                     if hasattr(shape, "text") and shape.text.strip():
                         text_teile.append(shape.text)
             return "\n".join(text_teile)
+        elif ext == ".eml":
+            return emails.lies_eml(pfad)
+        elif ext == ".msg":
+            return emails.lies_msg(pfad)
         else:
             return None
     except PermissionError:

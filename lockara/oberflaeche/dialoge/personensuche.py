@@ -153,7 +153,16 @@ def bericht_texte():
         "hinweis_titel": t("report.note_title"), "hinweis_text": t("report.note_text"),
         "seite": t("report.page"), "weitere_stellen": t("report.more_spots"),
         "datum_format": t("report.date_format"), "merkmale": t("report.traits"),
+        "weiterer_name": t("report.other_name"), "eingang": t("report.received"),
+        "frist": t("report.deadline"), "frist_verlaengert": t("report.deadline_extended"),
+        "pruefer": t("report.reviewer"), "entscheidungen": t("report.decisions"),
+        "entscheidung": t("report.decision"), "dritte": t("report.third_party"),
+        "nur_datum_format": t("report.day_format"),
     }
+    for x in ps.ENTSCHEIDUNGEN:
+        texte[f"entscheidung_{x or 'offen'}"] = t(f"person.decision_{x or 'offen'}")
+    for a in (ps.DRITTE_EMAIL, ps.DRITTE_TELEFON, ps.DRITTE_IBAN):
+        texte[f"dritte_{a}"] = t(f"report.third_{a}")
     for s in ps.STUFEN:
         texte[f"stufe_{s}"] = t(f"person.level_{s}")
         texte[f"stufe_{s}_erklaerung"] = t(f"person.level_{s}_explain")
