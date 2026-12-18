@@ -28,7 +28,7 @@ import customtkinter as ctk
 
 from lockara import plattform, version
 from lockara.kern import (einstellungen, einzelinstanz, index, indexierung, lizenz, nachsortierung,
-                              modell, ocr, sprache, suche, updates)
+                              modell, ocr, scaneingang, sprache, suche, updates)
 from lockara.kern import ordner as ordner_verwaltung
 from lockara.kern import rueckmeldung
 from lockara.kern.pfade import INDEX_FILE
@@ -68,6 +68,7 @@ DATEITYP_GRUPPEN = {
     "Excel": {".xlsx"},
     "PowerPoint": {".pptx"},
     "Text": {".txt", ".md"},
+    "E-Mail": {".eml", ".msg"},
 }
 
 
@@ -553,7 +554,15 @@ class Hauptfenster(ctk.CTk):
         # Abschaltbar (Einstellungen bzw. config.json) - siehe
         # einstellungen.automatische_updatepruefung().
         if einstellungen.automatische_updatepruefung():
-            self.pruefe_auf_updates(manuell=False)
+            if (einstellungen.nutzungszaehlung() is None and not self.ist_erster_start):
+                # Einmalig fragen (ab 1.3.0). Beim allerersten Start nicht:
+                # da steht schon die Einfuehrung im Vordergrund - dann eben
+                # beim naechsten Start. Die Pruefung laeuft erst nach der
+                # Antwort, damit die Nummer ggf. schon mitgeht.
+                self.after(1500, lambda: meldungen.nutzungszaehlung_fragen(
+                    self, lambda: self.pruefe_auf_updates(manuell=False)))
+            else:
+                self.pruefe_auf_updates(manuell=False)
         self.pruefe_index_passt()
 
         if self.ist_erster_start:
@@ -1074,6 +1083,16 @@ class Hauptfenster(ctk.CTk):
     def im_finder_zeigen_im_vordergrund(self, pfad):
         self._datei_im_vordergrund_oeffnen(plattform.im_dateimanager_zeigen, pfad)
 
+    def datei_drucken(self, pfad):
+        """Schickt die Datei an den Standarddrucker. Ist der Drucker aus,
+        wartet der Auftrag in der Druckerwarteschlange des Systems."""
+        ok, fehler = plattform.drucken(pfad)
+        name = os.path.basename(pfad)
+        if ok:
+            self.setze_status(t("print.status_sent", name=name))
+        else:
+            self.setze_status(t("print.status_error", name=name, fehler=fehler))
+
 
 
     def _buttons_sperren(self):
@@ -1274,7 +1293,9 @@ class Hauptfenster(ctk.CTk):
         """
         def _hintergrund():
             try:
-                neueste_version, notizen = updates.neueste_fassung_abfragen()
+                nummer = (einstellungen.installations_id()
+                          if einstellungen.nutzungszaehlung() else None)
+                neueste_version, notizen = updates.neueste_fassung_abfragen(nummer)
             except Exception as e:
                 if manuell:
                     self.after(0, lambda e=e: self._update_fehlgeschlagen(e))
@@ -1412,9 +1433,28 @@ class Hauptfenster(ctk.CTk):
         self._buttons_entsperren()
         self.verstecke_fortschritt()
         self.setze_status(t("index.status_done"))
-        plattform.benachrichtigung(t("index.notification_title"), t("index.notification_body"))
+        self._index_fertig_melden()
         self.aktualisiere_fehler_anzeige()
         self._nachlauf_starten()
+
+    def _index_fertig_melden(self):
+        """Sind seit dem letzten Lauf Scans im Scan-Eingang angekommen
+        (kern/scaneingang.py), nennt die Meldung sie beim Namen - sonst
+        die uebliche "Indexierung abgeschlossen"."""
+        try:
+            neue = scaneingang.neue_scans_abholen()
+        except Exception as e:
+            print(f"[Scan-Eingang] {e}")
+            neue = []
+        if len(neue) == 1:
+            text = t("scan.notification_one", name=neue[0])
+        elif neue:
+            text = t("scan.notification_many", n=len(neue))
+        else:
+            text = t("index.notification_body")
+        if neue:
+            self.setze_status(text)
+        plattform.benachrichtigung(t("index.notification_title"), text)
 
     def _index_abgebrochen(self):
         # Wer abbricht, will keinen Nachlauf - auch nicht einen, den die

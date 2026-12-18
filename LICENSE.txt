@@ -1,9 +1,10 @@
 Lockara – Nutzungsbedingungen
 =================================
 
-Stand: August 2026 · Version 1.0
+Stand: Dezember 2026 · Version 1.1
 
-Diese Bedingungen gelten für die kostenlose Fassung von Lockara.
+Diese Bedingungen gelten für Lockara. Die Personensuche ist nicht Teil
+der kostenlosen Fassung (siehe Ziffer 9).
 Die englische Fassung steht weiter unten. Bei Abweichungen ist die
 deutsche Fassung maßgeblich.
 
@@ -44,13 +45,16 @@ Nutzungsrecht eingeräumt – kein Eigentum an der Software übertragen.
 4. Deine Daten
 --------------
 Lockara verarbeitet Dateien ausschließlich lokal auf deinem
-Rechner. Es werden keine Dateiinhalte, Suchanfragen, Nutzungsdaten
-oder personenbezogenen Daten an den Anbieter oder an Dritte
-übermittelt.
+Rechner. Es werden keine Dateiinhalte, Suchanfragen oder
+personenbezogenen Daten an den Anbieter oder an Dritte übermittelt.
+Das Suchmodell ist im Programm enthalten und wird nicht nachgeladen.
 
-Einzige Ausnahme: Beim ersten Start wird einmalig ein KI-Modell aus
-dem Internet heruntergeladen, und die Software prüft gelegentlich, ob
-eine neuere Version vorliegt. Dabei werden keine Inhalte übertragen.
+Einzige Verbindung nach außen: Beim Start fragt Lockara bei lockara.de
+(ersatzweise GitHub) nach der neuesten Version. Dabei gehen
+Programmversion und Betriebssystem mit. Nur wenn du zustimmst, kommt
+eine zufällige Nummer dazu, damit dein Rechner einmal pro Tag anonym
+gezählt wird. Beides ist in den Einstellungen abschaltbar. Details:
+https://lockara.de/datenschutz
 
 
 5. Keine Gewährleistung
@@ -93,9 +97,14 @@ Software dauerhaft kostenlos angeboten oder weiterentwickelt wird.
 Lockara nutzt folgende Open-Source-Komponenten, die jeweils unter
 ihren eigenen Lizenzen stehen:
 
-  BGE-M3 (KI-Modell, BAAI)              MIT-Lizenz
-  sentence-transformers                 Apache-Lizenz 2.0
-  PyTorch                               BSD-3-Clause
+  granite-embedding-97m-multilingual-r2 (Suchmodell, IBM)
+                                        Apache-Lizenz 2.0
+  ONNX Runtime                          MIT-Lizenz
+  tokenizers                            Apache-Lizenz 2.0
+  NumPy                                 BSD-3-Clause
+  langchain-text-splitters              MIT-Lizenz
+  cryptography                          Apache-Lizenz 2.0 / BSD
+  RapidOCR                              Apache-Lizenz 2.0
   CustomTkinter                         MIT-Lizenz
   PyObjC                                MIT-Lizenz
   pypdfium2 / PDFium                    BSD-3-Clause / Apache 2.0
@@ -104,12 +113,32 @@ ihren eigenen Lizenzen stehen:
   Pillow                                MIT-CMU-Lizenz
   watchdog                              Apache-Lizenz 2.0
   ReportLab                             BSD-Lizenz
+  olefile                               BSD-Lizenz
+  nur Windows: pystray                  LGPL-3.0
+  nur Windows: Tesseract OCR            Apache-Lizenz 2.0
 
-Die Texterkennung für eingescannte PDFs nutzt das in macOS enthaltene
-Vision-Framework von Apple.
+Die Texterkennung für eingescannte PDFs nutzt auf dem Mac das in macOS
+enthaltene Vision-Framework von Apple.
 
 
-9. Anwendbares Recht
+9. Personensuche und Testlizenz
+-------------------------------
+Die Personensuche (DSGVO) wird mit einer Lizenz freigeschaltet, die auf
+eine Kanzlei, ein Unternehmen oder eine Person ausgestellt ist und nicht
+weitergegeben werden darf. Eine Testlizenz gibt es kostenlos unter
+https://lockara.de/testlizenz. Sie gilt 14 Tage und endet von selbst;
+es entstehen keine Kosten und nichts verlängert sich automatisch. Für
+die Testlizenz gelten die Ziffern 5 und 6 entsprechend.
+
+Die Personensuche findet Fundstellen in den Dateien, die Lockara
+eingelesen hat, und erstellt daraus einen Bericht. Sie ersetzt keine
+rechtliche Prüfung. Nicht eingelesene oder nicht lesbare Dateien werden
+nicht erfasst; der Bericht nennt, was nicht durchsucht wurde. Ob eine
+Auskunft vollständig und fristgerecht ist und was geschwärzt oder
+zurückgehalten werden muss, entscheidest und verantwortest du.
+
+
+10. Anwendbares Recht
 --------------------
 Es gilt das Recht der Bundesrepublik Deutschland unter Ausschluss des
 UN-Kaufrechts. Zwingende Verbraucherschutzvorschriften des Staates, in
@@ -122,7 +151,7 @@ dem du deinen gewöhnlichen Aufenthalt hast, bleiben unberührt.
 Lockara – Terms of Use (English translation)
 ================================================
 
-As of: August 2026 · Version 1.0
+As of: December 2026 · Version 1.1
 
 In case of discrepancies, the German version above prevails.
 
@@ -158,12 +187,16 @@ simple, non-exclusive right of use only; no ownership is transferred.
 4. Your data
 ------------
 Lockara processes files exclusively on your local machine. No file
-contents, search queries, usage data or personal data are transmitted
-to the provider or to third parties.
+contents, search queries or personal data are transmitted to the
+provider or to third parties. The search model is included and is not
+downloaded later.
 
-The only exception: on first launch an AI model is downloaded once
-from the internet, and the software occasionally checks whether a
-newer version is available. No content is transmitted in the process.
+The only outgoing connection: on launch, Lockara asks lockara.de (or
+GitHub as a fallback) for the latest version, sending the program
+version and operating system. Only if you agree, a random number is
+added so that your computer is counted anonymously once a day. Both
+can be turned off in the settings. Details:
+https://lockara.de/datenschutz
 
 
 5. No warranty
@@ -207,7 +240,22 @@ See the German section above for the list of open-source components
 and their respective licenses.
 
 
-9. Governing law
+9. Person search and trial licence
+----------------------------------
+Person search (GDPR) is unlocked with a licence issued to a firm,
+company or person; it may not be passed on. A free trial licence is
+available at https://lockara.de/en/testlizenz. It is valid for 14 days
+and ends by itself; there is no cost and nothing renews automatically.
+Sections 5 and 6 apply accordingly.
+
+Person search finds matches in the files Lockara has indexed and
+produces a report. It does not replace a legal review. Files that were
+not indexed or cannot be read are not covered; the report lists what
+was not searched. Whether a response is complete and on time, and what
+must be redacted or withheld, is your decision and responsibility.
+
+
+10. Governing law
 ----------------
 German law applies, excluding the UN Convention on Contracts for the
 International Sale of Goods. Mandatory consumer protection provisions

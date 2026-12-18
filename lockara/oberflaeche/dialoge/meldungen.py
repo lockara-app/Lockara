@@ -6,6 +6,7 @@ import webbrowser
 
 import customtkinter as ctk
 
+from lockara.kern import einstellungen
 from lockara.oberflaeche import farben
 from lockara.oberflaeche.i18n import t
 from lockara import version
@@ -50,6 +51,37 @@ def update_verfuegbar(app, neue_version, download_url, notizen):
         button_zeile, text=t("update.download_button"), fg_color=farben.SEITE_KNOPF, hover_color=farben.SEITE_KNOPF_HOVER,
         command=herunterladen
     ).pack(side="right")
+
+
+def nutzungszaehlung_fragen(app, danach=None):
+    """Einmalige Frage: anonyme Nutzungszaehlung erlauben? Ja/Nein wird
+    gespeichert (einstellungen.setze_nutzungszaehlung) und ist in den
+    Einstellungen jederzeit umstellbar. Schliessen ohne Antwort = Nein."""
+    app.attributes("-topmost", False)
+    top = ctk.CTkToplevel(app)
+    top.title(t("count.title"))
+    top.geometry("440x300")
+    top.attributes("-topmost", True)
+    app.nebenfenster_anmelden(top)
+
+    ctk.CTkLabel(top, text=t("count.heading"), font=("Helvetica", 14, "bold"),
+                 justify="left", wraplength=400).pack(padx=20, pady=(20, 8), anchor="w")
+    ctk.CTkLabel(top, text=t("count.text"), font=("Helvetica", 11), text_color="#78909c",
+                 justify="left", wraplength=400).pack(padx=20, pady=(0, 10), anchor="w")
+
+    def antworten(ja):
+        einstellungen.setze_nutzungszaehlung(ja)
+        top.destroy()
+        if danach:
+            danach()
+
+    top.protocol("WM_DELETE_WINDOW", lambda: antworten(False))
+    zeile = ctk.CTkFrame(top, fg_color="transparent")
+    zeile.pack(side="bottom", fill="x", padx=20, pady=20)
+    ctk.CTkButton(zeile, text=t("count.no"), fg_color="transparent",
+                  hover_color=("#e0e0e0", "#3a3a3a"), command=lambda: antworten(False)).pack(side="left")
+    ctk.CTkButton(zeile, text=t("count.yes"), fg_color=farben.SEITE_KNOPF,
+                  hover_color=farben.SEITE_KNOPF_HOVER, command=lambda: antworten(True)).pack(side="right")
 
 
 def programm_unvollstaendig(app, fehler):

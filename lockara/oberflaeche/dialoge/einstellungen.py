@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 dialoge/einstellungen.py - das Einstellungsfenster mit seinen Reitern
-(Allgemein, Hilfe, Sicherung, Datenschutz).
+(Allgemein, Scanner, Hilfe, Sicherung, Datenschutz, Lizenz).
 """
 
 import os
@@ -12,7 +12,7 @@ import customtkinter as ctk
 from lockara.oberflaeche import farben
 from lockara.oberflaeche.i18n import t
 from lockara import version
-from lockara.kern import einstellungen, lizenz, ocr
+from lockara.kern import einstellungen, lizenz, ocr, scaneingang
 from lockara.oberflaeche import i18n
 
 
@@ -45,6 +45,7 @@ def oeffnen(app):
     app.einstellungen_tabs = tabview
 
     tab_allgemein = tabview.add(t("settings.tab_general"))
+    tab_scanner = tabview.add(t("settings.tab_scanner"))
     tab_hilfe = tabview.add(t("settings.tab_help"))
     tab_backup = tabview.add(t("settings.tab_backup"))
     tab_datenschutz = tabview.add(t("settings.tab_privacy"))
@@ -103,6 +104,19 @@ def oeffnen(app):
         tab_allgemein, text=t("settings.auto_update_hint"), font=("Helvetica", 10),
         text_color="#78909c", justify="left", wraplength=400
     ).pack(padx=4, pady=(0, 4), anchor="w")
+
+    zaehl_var = ctk.BooleanVar(value=bool(einstellungen.nutzungszaehlung()))
+    ctk.CTkCheckBox(
+        tab_allgemein, text=t("settings.count_checkbox"), variable=zaehl_var,
+        command=lambda: einstellungen.setze_nutzungszaehlung(zaehl_var.get())
+    ).pack(padx=4, pady=(8, 2), anchor="w")
+    ctk.CTkLabel(
+        tab_allgemein, text=t("settings.count_hint"), font=("Helvetica", 10),
+        text_color="#78909c", justify="left", wraplength=400
+    ).pack(padx=4, pady=(0, 4), anchor="w")
+
+    # ---- Scanner (Scan-Eingang) ----
+    _scanner_tab(app, tab_scanner)
 
     # ---- Hilfe ----
     _hilfe_tab(app, tab_hilfe)
@@ -215,6 +229,61 @@ def _lizenz_tab(app, parent):
         app.lizenz_hinweis_aktualisieren()
 
     neu_zeichnen()
+
+
+def _scanner_tab(app, parent):
+    """Scan-Eingang: ein Ordner, in den der Netzwerkscanner seine PDFs
+    legt. Neue Scans werden automatisch gelesen (mit Texterkennung) und
+    sind danach durchsuchbar - siehe kern/scaneingang.py."""
+    ctk.CTkLabel(
+        parent, text=t("scan.description"), font=("Helvetica", 11),
+        text_color="#78909c", justify="left", wraplength=400
+    ).pack(padx=4, pady=(12, 8), anchor="w")
+
+    lbl_ordner = ctk.CTkLabel(parent, text="", font=("Helvetica", 11, "bold"), justify="left", wraplength=400)
+    lbl_ordner.pack(padx=4, pady=(0, 8), anchor="w")
+
+    knoepfe = ctk.CTkFrame(parent, fg_color="transparent")
+    knoepfe.pack(fill="x", padx=4, pady=(0, 8))
+
+    def anzeigen():
+        pfad = scaneingang.ordner()
+        lbl_ordner.configure(text=pfad if pfad else t("scan.none"))
+        btn_aus.configure(state="normal" if pfad else "disabled")
+
+    def waehlen():
+        pfad = filedialog.askdirectory(parent=parent, title=t("scan.picker_title"))
+        if not pfad:
+            return
+        ordner_neu = scaneingang.setzen(pfad)
+        anzeigen()
+        app.setze_status(t("scan.status_set", ordner=os.path.basename(pfad)))
+        if ordner_neu:
+            # Ordner ist neu in der Liste: ueberwachen und gleich einlesen.
+            app.starte_ordner_überwachung()
+            app.index_aktualisieren()
+
+    def ausschalten():
+        scaneingang.setzen(None)
+        anzeigen()
+        app.setze_status(t("scan.status_off"))
+
+    ctk.CTkButton(
+        knoepfe, text=t("scan.choose_button"), fg_color=farben.SEITE_KNOPF,
+        hover_color=farben.SEITE_KNOPF_HOVER, command=waehlen
+    ).pack(side="left", padx=(0, 6))
+    btn_aus = ctk.CTkButton(
+        knoepfe, text=t("scan.off_button"), fg_color=farben.SEITE_KNOPF,
+        hover_color=farben.SEITE_KNOPF_HOVER, command=ausschalten
+    )
+    btn_aus.pack(side="left")
+
+    ctk.CTkLabel(
+        parent, text=t("scan.setup_hint"), font=("Helvetica", 10),
+        text_color="#78909c", justify="left", wraplength=400
+    ).pack(padx=4, pady=(8, 4), anchor="w")
+
+    anzeigen()
 
 
 def _hilfe_tab(app, parent):

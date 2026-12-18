@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 trefferkarte.py - eine Karte in der Ergebnisliste: Dateityp, Name, Knoepfe
-(Favorit, Oeffnen, Finder, Vorschau, Aehnliche) und ein Textausschnitt mit
+(Favorit, Oeffnen, Drucken, Finder, Vorschau, Aehnliche) und ein Textausschnitt mit
 eingefaerbten Fundstellen.
 
 Die Knoepfe rufen Methoden des Hauptfensters auf (app.*) - die Karte selbst
@@ -50,6 +50,9 @@ def karte_zeichnen(app, eltern, score, eintrag, such_woerter):
 
     btn_finder = ctk.CTkButton(zeile_oben, text=t("card.finder"), width=55, height=20, font=("Helvetica", 9), fg_color=farben.SEITE_KNOPF, hover_color=farben.SEITE_KNOPF_HOVER, command=lambda p=pfad: app.im_finder_zeigen_im_vordergrund(p))
     btn_finder.pack(side="right", padx=2)
+
+    btn_print = ctk.CTkButton(zeile_oben, text=t("card.print"), width=55, height=20, font=("Helvetica", 9), fg_color=farben.SEITE_KNOPF, hover_color=farben.SEITE_KNOPF_HOVER, command=lambda p=pfad: app.datei_drucken(p))
+    btn_print.pack(side="right", padx=2)
 
     btn_open = ctk.CTkButton(zeile_oben, text=t("card.open"), width=50, height=20, font=("Helvetica", 9), command=lambda p=pfad: app.datei_oeffnen_im_vordergrund(p))
     btn_open.pack(side="right", padx=4)
@@ -113,11 +116,11 @@ def karte_zeichnen(app, eltern, score, eintrag, such_woerter):
     return card
 
 
-def kuerze_dateiname(name, max_laenge=34):
+def kuerze_dateiname(name, max_laenge=30):
     """Kürzt lange Dateinamen in der Mitte (statt sie einfach abzu-
     schneiden), damit die Dateiendung sichtbar bleibt - wichtig, seit
-    das Fenster kompakter ist und pro Treffer-Karte fünf Aktions-
-    Buttons (Favorit, Öffnen, Finder, Vorschau, Ähnliche) neben dem
+    das Fenster kompakter ist und pro Treffer-Karte sechs Aktions-
+    Buttons (Favorit, Öffnen, Drucken, Finder, Vorschau, Ähnliche) neben dem
     Dateinamen Platz brauchen. Ohne Kürzung würden lange Dateinamen die
     Buttons aus der sichtbaren Karte herausdrücken."""
     if len(name) <= max_laenge:

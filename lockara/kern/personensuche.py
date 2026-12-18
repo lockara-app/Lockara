@@ -110,6 +110,12 @@ class Person:
     email: str = ""
     telefon: str = ""
     weitere: list = field(default_factory=list)
+    # Ab 1.3.0: Geburtsname, frueherer Ehename, Firmenname bei
+    # Einzelunternehmern ... - jeder wird wie der Hauptname gesucht.
+    weitere_namen: list = field(default_factory=list)
+    # Eingangsdatum der Anfrage (Text wie beim Geburtsdatum). Daraus die
+    # Frist nach Art. 12 Abs. 3 DSGVO - siehe frist().
+    eingang: str = ""
 
 
 @dataclass
@@ -120,12 +126,32 @@ class Fundstelle:
     nach: str         # Text danach
 
 
+# Pruefentscheidung je Datei (ab 1.3.0). Lockara loescht und versendet nie
+# etwas - die Entscheidung wird nur dokumentiert (Rechenschaftspflicht,
+# Art. 5 Abs. 2 DSGVO) und steht im Bericht.
+OFFEN = ""
+BESTAETIGT = "bestaetigt"
+KEIN_BEZUG = "kein_bezug"
+ZURUECKGEHALTEN = "zurueckgehalten"      # z. B. Mandatsgeheimnis, § 29 BDSG
+ENTSCHEIDUNGEN = (OFFEN, BESTAETIGT, KEIN_BEZUG, ZURUECKGEHALTEN)
+
+# Daten Dritter in einer gefundenen Datei: Hinweis "vor Herausgabe pruefen
+# und ggf. schwaerzen" (Art. 15 Abs. 4 DSGVO). Namen anderer Personen
+# erkennt Lockara nicht zuverlaessig - deshalb nur, was sich sicher an
+# seiner Form erkennen laesst.
+DRITTE_EMAIL = "email"
+DRITTE_TELEFON = "telefon"
+DRITTE_IBAN = "iban"
+
+
 @dataclass
 class Fund:
     datei: str
     stufe: str
     merkmale: set
     stellen: list
+    dritte: dict = field(default_factory=dict)     # Art -> Anzahl
+    entscheidung: str = OFFEN
 
 
 @dataclass
@@ -138,6 +164,10 @@ class Ergebnis:
     zeitpunkt: datetime.datetime
     index_stand: datetime.datetime | None
     abgebrochen: bool = False
+    eingang: datetime.date | None = None
+    frist_bis: datetime.date | None = None
+    frist_verlaengert_bis: datetime.date | None = None
+    pruefer: str = ""            # wer die Treffer geprueft hat (fuer den Bericht)
 
     def anzahl(self, stufe):
         return sum(1 for f in self.funde if f.stufe == stufe)
@@ -339,6 +369,46 @@ def datum_lesen(text, heute=None):
         raise EingabeFehler("geburtsdatum_unlesbar")
 
 
+def _monate_spaeter(datum, monate):
+    """Gleicher Tag n Monate spaeter; gibt es den nicht (31.01. + 1), der
+    letzte Tag jenes Monats. So rechnet die Fristen-Verordnung (EWG)
+    Nr. 1182/71, Art. 3 Abs. 2 lit. c, die fuer DSGVO-Fristen gilt."""
+    m = datum.month - 1 + monate
+    jahr, monat = datum.year + m // 12, m % 12 + 1
+    for tag in (datum.day, 30, 29, 28):
+        try:
+            return datetime.date(jahr, monat, min(datum.day, tag))
+        except ValueError:
+            continue
+
+
+def frist(eingang):
+    """(Fristende, Ende bei Verlaengerung) fuer eine Anfrage nach Art. 15
+    bis 22 DSGVO: ein Monat ab Eingang (Art. 12 Abs. 3 Satz 1), um zwei
+    weitere Monate verlaengerbar (Satz 2) - Verlaengerung muss der Person
+    innerhalb des ersten Monats mitgeteilt werden. Faellt das Ende auf ein
+    Wochenende, verschiebt es sich nach der Fristen-Verordnung auf den
+    naechsten Werktag (Feiertage beruecksichtigt Lockara nicht)."""
+    def werktag(d):
+        while d.weekday() >= 5:
+            d += datetime.timedelta(days=1)
+        return d
+    return werktag(_monate_spaeter(eingang, 1)), werktag(_monate_spaeter(eingang, 3))
+
+
+def eingang_lesen(text):
+    """Eingangsdatum der Anfrage - oder None, wenn leer."""
+    if not (text or "").strip():
+        return None
+    try:
+        d = datum_lesen(text)
+    except EingabeFehler:
+        raise EingabeFehler("eingang_unlesbar")
+    if d > datetime.date.today():
+        raise EingabeFehler("eingang_zukunft")
+    return d
+
+
 def _datumsmuster(datum):
     d, m, j = datum.day, datum.month, datum.year
     jahr = rf"(?:{j}|{j % 100:02d})"
@@ -427,6 +497,7 @@ def _weitere_muster(begriff):
 class _Suchplan:
     muster: list          # (merkmal, regex)
     telefon: str          # Ziffernform oder ""
+    email: str = ""       # vereinheitlicht oder ""
 
 
 def suchplan(person):
@@ -439,6 +510,16 @@ def suchplan(person):
     if voll is not None:
         muster.append((NAME_VOLL, voll))
     muster.append((NAME_TEIL, teil))
+    for weiterer in person.weitere_namen:
+        if not weiterer.strip():
+            continue
+        try:
+            v, t = _namensmuster(weiterer)
+        except EingabeFehler:
+            continue
+        if v is not None:
+            muster.insert(0, (NAME_VOLL, v))
+        muster.append((NAME_TEIL, t))
     if person.geburtsdatum.strip():
         muster.append((GEBURTSDATUM, _datumsmuster(datum_lesen(person.geburtsdatum))))
     if person.anschrift.strip():
@@ -455,7 +536,12 @@ def suchplan(person):
     telefon = _telefon_ziffern(person.telefon) if person.telefon.strip() else ""
     if len(telefon) < 6:
         telefon = ""
-    return _Suchplan(muster, telefon)
+    # Alle vollen Namen zuerst: abschnitt_pruefen() merkt sich deren
+    # Bereiche, damit derselbe Nachname nicht noch einmal als Teil zaehlt.
+    muster.sort(key=lambda m: 0 if m[0] == NAME_VOLL else 1)
+    plan = _Suchplan(muster, telefon)
+    plan.email = normalisieren(person.email).strip() if person.email.strip() else ""
+    return plan
 
 
 # ---------------------------------------------------------------------------
@@ -519,6 +605,34 @@ def ibans_in(text):
             for m in _IBAN_KANDIDAT.finditer(norm) if _iban_gueltig(m.group())]
 
 
+_EMAIL_KANDIDAT = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?!\w)")
+
+
+def dritte_in(text, plan):
+    """Zaehlt Daten, die NICHT zur gesuchten Person gehoeren (soweit
+    erkennbar): fremde E-Mail-Adressen, fremde Telefonnummern, IBANs.
+    IBANs zaehlen immer - ob sie der Person gehoeren, weiss Lockara nicht."""
+    norm, _ = vergleichsform(text)
+    werte = {DRITTE_EMAIL: set(), DRITTE_TELEFON: set(), DRITTE_IBAN: set()}
+    for m in _EMAIL_KANDIDAT.finditer(norm):
+        if m.group() != plan.email:
+            werte[DRITTE_EMAIL].add(m.group())
+    iban_bereiche = [m.span() for m in _IBAN_KANDIDAT.finditer(norm) if _iban_gueltig(m.group())]
+    for m in _TELEFON_KANDIDAT.finditer(norm):
+        # Ziffernbloecke einer IBAN sind keine Telefonnummer
+        if any(a <= m.start() < b for a, b in iban_bereiche):
+            continue
+        ziffern = _telefon_ziffern(m.group())
+        # Mindestens 8 Ziffern: sonst sind es Postleitzahlen, Betraege, Daten
+        if (len(ziffern) >= 8 and ziffern != plan.telefon
+                and not re.fullmatch(r"\d{1,2}[./]\d{1,2}[./]\d{2,4}", m.group().strip())):
+            werte[DRITTE_TELEFON].add(ziffern)
+    for m in _IBAN_KANDIDAT.finditer(norm):
+        if _iban_gueltig(m.group()):
+            werte[DRITTE_IBAN].add(re.sub(r"\s", "", m.group()))
+    return {art: w for art, w in werte.items() if w}
+
+
 def stufe_fuer(merkmale):
     """Die Stufe einer Datei aus den gefundenen Merkmalen - oder None."""
     m = set(merkmale) - {IBAN}
@@ -553,6 +667,7 @@ def durchsuchen(person, soll_abbrechen=None, melden=None):
     gross sein (siehe ARCHITEKTUR.md).
     """
     plan = suchplan(person)
+    eingang = eingang_lesen(person.eingang)
     zeitpunkt = datetime.datetime.now()
 
     eintraege = index_modul.nur_gueltige_eintraege(index_modul.lade_bestehenden_index())
@@ -597,7 +712,14 @@ def durchsuchen(person, soll_abbrechen=None, melden=None):
             rang = {NAME_VOLL: 0, ANSCHRIFT: 1, EMAIL: 1, TELEFON: 1, WEITERE: 1,
                     GEBURTSDATUM: 2, NAME_TEIL: 3, IBAN: 4}
             stellen.sort(key=lambda s: rang.get(s.merkmal, 9))
-            funde.append(Fund(pfad, stufe, merkmale, stellen[:MAX_STELLEN_JE_DATEI]))
+            werte = {}
+            for text in abschnitte:
+                for art, w in dritte_in(text, plan).items():
+                    werte.setdefault(art, set()).update(w)
+            # Gezaehlt werden verschiedene Werte - Abschnitte ueberlappen
+            # sich, dieselbe Adresse soll nicht doppelt zaehlen.
+            dritte = {art: len(w) for art, w in werte.items()}
+            funde.append(Fund(pfad, stufe, merkmale, stellen[:MAX_STELLEN_JE_DATEI], dritte))
         if melden and (n % 200 == 0 or n == gesamt):
             melden(n, gesamt)
 
@@ -613,4 +735,7 @@ def durchsuchen(person, soll_abbrechen=None, melden=None):
         zeitpunkt=zeitpunkt,
         index_stand=_index_stand(),
         abgebrochen=abgebrochen,
+        eingang=eingang,
+        frist_bis=frist(eingang)[0] if eingang else None,
+        frist_verlaengert_bis=frist(eingang)[1] if eingang else None,
     )

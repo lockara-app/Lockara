@@ -35,7 +35,7 @@ pyobjc-framework-Vision ; sys_platform == "darwin"
 # PyTorch und sentence-transformers werden NICHT mehr gebraucht (siehe
 # kern/modell.py) - das spart rund 2 GB.
 onnxruntime==1.23.2
-tokenizers
+tokenizers>=0.20,<1.0                       # 1.0 hat enable_truncation entfernt (kern/modell.py)
 onnx                                        # nur zum Verkleinern des Modells (modell_holen), nicht in der App
 numpy
 langchain-text-splitters                    # Aufteilung in Textabschnitte
@@ -54,6 +54,7 @@ pdfplumber
 python-docx
 openpyxl
 python-pptx
+olefile                                     # Outlook-.msg lesen (BSD-Lizenz)
 
 # --- Ordnerueberwachung ---
 watchdog

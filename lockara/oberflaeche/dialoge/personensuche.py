@@ -35,7 +35,6 @@ import os
 import re
 import sys
 import threading
-import urllib.parse
 import webbrowser
 from tkinter import filedialog
 
@@ -43,7 +42,6 @@ import customtkinter as ctk
 
 from lockara import plattform, version
 from lockara.kern import bericht, lizenz
-from lockara.kern.rueckmeldung import RUECKMELDUNG_ADRESSE
 from lockara.kern import personensuche as ps
 from lockara.oberflaeche import farben
 from lockara.oberflaeche.i18n import aktuelle_sprache, t
@@ -155,7 +153,16 @@ def bericht_texte():
         "hinweis_titel": t("report.note_title"), "hinweis_text": t("report.note_text"),
         "seite": t("report.page"), "weitere_stellen": t("report.more_spots"),
         "datum_format": t("report.date_format"), "merkmale": t("report.traits"),
+        "weiterer_name": t("report.other_name"), "eingang": t("report.received"),
+        "frist": t("report.deadline"), "frist_verlaengert": t("report.deadline_extended"),
+        "pruefer": t("report.reviewer"), "entscheidungen": t("report.decisions"),
+        "entscheidung": t("report.decision"), "dritte": t("report.third_party"),
+        "nur_datum_format": t("report.day_format"),
     }
+    for x in ps.ENTSCHEIDUNGEN:
+        texte[f"entscheidung_{x or 'offen'}"] = t(f"person.decision_{x or 'offen'}")
+    for a in (ps.DRITTE_EMAIL, ps.DRITTE_TELEFON, ps.DRITTE_IBAN):
+        texte[f"dritte_{a}"] = t(f"report.third_{a}")
     for s in ps.STUFEN:
         texte[f"stufe_{s}"] = t(f"person.level_{s}")
         texte[f"stufe_{s}_erklaerung"] = t(f"person.level_{s}_explain")
@@ -181,7 +188,7 @@ def oeffnen(app):
     app.attributes("-topmost", False)
     top = ctk.CTkToplevel(app)
     top.title(t("person.window_title"))
-    top.geometry("800x820")
+    top.geometry("820x900")
     top.minsize(640, 560)
     top.attributes("-topmost", True)
     app.nebenfenster_anmelden(top)
@@ -209,11 +216,18 @@ def _freigeschaltet(app, top, stand):
     _Personensuche(app, top, name, hinweis, stand.gueltig_bis if stand.ist_test else None)
 
 
+TESTLIZENZ_SEITE = "https://lockara.de/testlizenz"
+
+
 def anfrage_link():
-    """mailto-Link fuer die Anfrage einer Testlizenz."""
-    return (f"mailto:{RUECKMELDUNG_ADRESSE}"
-            f"?subject={urllib.parse.quote(t('person.mail_subject'))}"
-            f"&body={urllib.parse.quote(t('person.mail_body'))}")
+    """Seite, auf der die Testlizenz sofort ausgestellt wird (ab 1.3.0).
+
+    Frueher ein mailto-Link: Die Anfrage landete im Postfach und musste von
+    Hand beantwortet werden - wer abends testen wollte, wartete bis zum
+    naechsten Tag. Die Seite (website/functions/api/testlizenz.js) stellt
+    die Lizenz selbst aus und zeigt den Code sofort an."""
+    sprache = "en" if aktuelle_sprache() == "en" else "de"
+    return TESTLIZENZ_SEITE + ("?sprache=en" if sprache == "en" else "")
 
 
 def _gesperrt(app, top, stand):
@@ -388,14 +402,19 @@ class _Personensuche:
         self.f_email = feld(1, 2, 2, t("person.field_email"))
         self.f_telefon = feld(1, 4, 2, t("person.field_phone"))
 
-        weitere, _ = zelle(2, 0, 4, t("person.field_more"), nebentext=t("person.field_more_hint"))
+        # ab 1.3.0: weitere Namen (Geburtsname ...) und Eingang der Anfrage
+        self.f_namen = feld(2, 0, 4, t("person.field_names"), t("person.field_names_hint"))
+        self.f_eingang = feld(2, 4, 2, t("person.field_received"), t("person.field_birth_hint"))
+
+        weitere, _ = zelle(3, 0, 4, t("person.field_more"), nebentext=t("person.field_more_hint"))
         weitere.grid_configure(pady=0)
         self.f_weitere = ctk.CTkTextbox(weitere, height=52, font=_schrift(13), border_width=1,
                                         border_color=_RAND, fg_color=_FELD, corner_radius=8)
         self.f_weitere.pack(fill="x", pady=(4, 0))
 
         self.knopf_suchen = _knopf(raster, t("person.search_button"), self.suchen, height=34)
-        self.knopf_suchen.grid(row=2, column=4, columnspan=2, sticky="sew", padx=(6, 0))
+        self.knopf_suchen.grid(row=3, column=4, columnspan=2, sticky="sew", padx=(6, 0))
+        self.pruefer = ""
 
         # --- Ergebnis ---
         self.ergebnis_kopf = ctk.CTkFrame(top, fg_color="transparent")
@@ -486,10 +505,12 @@ class _Personensuche:
 
     def person(self):
         weitere = [z.strip() for z in self.f_weitere.get("1.0", "end").splitlines() if z.strip()]
+        namen = [n.strip() for n in self.f_namen.get().replace(";", ",").split(",") if n.strip()]
         return ps.Person(
             name=self.f_name.get(), geburtsdatum=self.f_geburt.get(),
             anschrift=self.f_anschrift.get(), email=self.f_email.get(),
-            telefon=self.f_telefon.get(), weitere=weitere)
+            telefon=self.f_telefon.get(), weitere=weitere,
+            weitere_namen=namen, eingang=self.f_eingang.get())
 
     def suchen(self):
         if self.laeuft:
@@ -498,10 +519,15 @@ class _Personensuche:
         person = self.person()
         self._feldfehler(self.f_name, None)
         self._feldfehler(self.f_geburt, None)
+        self._feldfehler(self.f_eingang, None)
         try:
             ps.suchplan(person)          # Eingaben pruefen, bevor der Index geladen wird
+            ps.eingang_lesen(person.eingang)
         except ps.EingabeFehler as e:
-            if e.args[0] == "geburtsdatum_unlesbar":
+            if e.args[0] in ("eingang_unlesbar", "eingang_zukunft"):
+                self._feldfehler(self.f_eingang, t(f"person.error_{e.args[0]}"))
+                self.f_eingang.focus_set()
+            elif e.args[0] == "geburtsdatum_unlesbar":
                 self._feldfehler(self.f_geburt, t("person.field_birth_hint"))
                 self.status.configure(text=t("person.error_birth"), text_color=_FEHLER)
                 self.f_geburt.focus_set()
@@ -596,6 +622,14 @@ class _Personensuche:
                          height=20).pack(side="left", padx=(0, 16))
         ctk.CTkLabel(k, text=t("person.files_searched", anzahl=_zahl(ergebnis.dateien_durchsucht)),
                      font=_schrift(12), text_color=_GRAU).grid(row=0, column=2, sticky="e")
+        if ergebnis.frist_bis:
+            tage = (ergebnis.frist_bis - datetime.date.today()).days
+            schluessel = ("person.deadline_over" if tage < 0 else
+                          "person.deadline_today" if tage == 0 else "person.deadline")
+            ctk.CTkLabel(k, text=t(schluessel, bis=_datum(ergebnis.frist_bis), tage=tage,
+                                   lang=_datum(ergebnis.frist_verlaengert_bis)),
+                         font=_schrift(12, tage <= 7), text_color=_FEHLER if tage <= 7 else _GRAU,
+                         anchor="w").grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
     def _liste_fuellen(self, ergebnis):
         namen = merkmal_namen()
@@ -662,6 +696,26 @@ class _Personensuche:
             ctk.CTkLabel(merkmale, text=namen[m], font=_schrift(11), text_color=_GRAU,
                          fg_color=farben.FLAECHE, corner_radius=8, height=20, padx=8
                          ).pack(side="left", padx=(0, 6))
+        if fund.dritte:
+            # Art. 15 Abs. 4 DSGVO: Rechte Dritter - vor Herausgabe schwaerzen
+            arten = ", ".join(t(f"person.third_{a}") for a in sorted(fund.dritte))
+            ctk.CTkLabel(merkmale, text=t("person.third_chip", arten=arten), font=_schrift(11, True),
+                         text_color=_HINWEIS_TEXT, fg_color=_HINWEIS_GRUND, corner_radius=8,
+                         height=20, padx=8).pack(side="left", padx=(6, 0))
+
+        # Pruefentscheidung - wird nur dokumentiert (Bericht), nie ausgefuehrt
+        bezeichnungen = {x: t(f"person.decision_{x or 'offen'}") for x in ps.ENTSCHEIDUNGEN}
+        rueckwaerts = {v: k for k, v in bezeichnungen.items()}
+
+        def entscheiden(wahl, f=fund):
+            f.entscheidung = rueckwaerts.get(wahl, ps.OFFEN)
+        auswahl = ctk.CTkOptionMenu(rahmen, values=[bezeichnungen[x] for x in ps.ENTSCHEIDUNGEN],
+                                    command=entscheiden, width=150, height=26, font=_schrift(12),
+                                    dropdown_font=_schrift(12), fg_color=farben.FLAECHE,
+                                    button_color=farben.FLAECHE, text_color=_TEXT,
+                                    button_hover_color=_RAND)
+        auswahl.set(bezeichnungen[fund.entscheidung])
+        auswahl.grid(row=3, column=1, padx=(0, 12), pady=(8, 12), sticky="e")
 
         knoepfe = ctk.CTkFrame(rahmen, fg_color="transparent")
         knoepfe.grid(row=0, column=1, rowspan=2, padx=(0, 12), pady=(12, 0), sticky="ne")
@@ -679,6 +733,13 @@ class _Personensuche:
             filetypes=[("PDF", "*.pdf")])
         if not pfad:
             return
+        if any(f.entscheidung for f in self.ergebnis.funde):
+            # Wer entschieden hat, gehoert zur Rechenschaftspflicht.
+            dialog = ctk.CTkInputDialog(title=t("person.report_button"), text=t("person.reviewer_prompt"))
+            antwort = dialog.get_input()
+            if antwort is not None:
+                self.pruefer = antwort.strip()
+        self.ergebnis.pruefer = self.pruefer
         try:
             bericht.schreiben(pfad, self.ergebnis, bericht_texte(), merkmal_namen(),
                               version.APP_VERSION, self.lizenznehmer)

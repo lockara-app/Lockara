@@ -55,6 +55,18 @@ def vorschau(dateipfad):
         datei_oeffnen(dateipfad)
 
 
+def drucken(dateipfad):
+    if not dateipfad or not os.path.exists(dateipfad):
+        return False, "Datei nicht gefunden"
+    try:
+        erg = subprocess.run(["lp", "--", dateipfad], capture_output=True, text=True, timeout=15)
+        if erg.returncode != 0:
+            return False, (erg.stderr or erg.stdout).strip() or "lp fehlgeschlagen"
+        return True, ""
+    except Exception as e:
+        return False, str(e)
+
+
 def app_pfad():
     return os.path.abspath(sys.executable if getattr(sys, "frozen", False) else sys.argv[0])
 

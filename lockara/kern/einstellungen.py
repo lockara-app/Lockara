@@ -9,6 +9,7 @@ Die Dateien liegen im Datenordner des Systems, siehe pfade.py.
 
 import json
 import os
+import uuid
 
 from lockara.kern.pfade import CONFIG_FILE, FAVORITEN_FILE, VERLAUF_FILE
 
@@ -75,8 +76,10 @@ def automatische_updatepruefung():
     """Ob Lockara beim Start nach einer neuen Fassung fragt.
 
     Das ist die EINZIGE Verbindung, die das Programm von sich aus aufbaut
-    (kern/updates.py: eine Anfrage an api.github.com, uebertragen werden
-    nur IP-Adresse und Programmversion, nichts aus den Dateien). Kanzleien
+    (kern/updates.py: eine Anfrage an lockara.de, ersatzweise an
+    api.github.com. Uebertragen werden Programmversion und Betriebssystem,
+    mit Einwilligung zusaetzlich eine zufaellige Installationsnummer -
+    nichts aus den Dateien). Kanzleien
     und ihre IT wollen das abschalten koennen - in den Einstellungen oder
     vorab per config.json: "update_pruefung": false. Ohne Eintrag: an."""
     return lade_config().get("update_pruefung", True) is not False
@@ -86,6 +89,46 @@ def setze_automatische_updatepruefung(an):
     config = lade_config()
     config["update_pruefung"] = bool(an)
     speichere_config(config)
+
+
+def nutzungszaehlung():
+    """Ob die anonyme Nutzungszaehlung erlaubt ist: True, False oder None
+    (noch nie gefragt). Ohne ausdrueckliches Ja wird nichts gezaehlt - die
+    Installationsnummer wird auf dem Rechner gespeichert und ist fuer die
+    Update-Pruefung selbst nicht noetig, also braucht es nach § 25 TDDDG
+    eine Einwilligung."""
+    wert = lade_config().get("nutzungszaehlung")
+    return wert if isinstance(wert, bool) else None
+
+
+def setze_nutzungszaehlung(erlaubt):
+    """Speichert die Antwort. Bei Nein wird auch die Nummer entfernt."""
+    config = lade_config()
+    config["nutzungszaehlung"] = bool(erlaubt)
+    if not erlaubt:
+        config.pop("installations_id", None)
+    speichere_config(config)
+
+
+def installations_id():
+    """Zufaellige Nummer dieser Installation, fuer die Nutzungszaehlung.
+
+    Wird beim ersten Aufruf erzeugt und in der config.json gemerkt. Sie
+    enthaelt nichts ueber den Rechner oder die Person (uuid4 = reiner
+    Zufall) und dient nur dazu, auf dem Server zwei Starts desselben
+    Rechners nicht als zwei Nutzer zu zaehlen. Wird nur angelegt und
+    verschickt, wenn nutzungszaehlung() True ist."""
+    config = lade_config()
+    wert = config.get("installations_id")
+    if isinstance(wert, str) and len(wert) == 32:
+        return wert
+    wert = uuid.uuid4().hex
+    config["installations_id"] = wert
+    try:
+        speichere_config(config)
+    except OSError:
+        pass
+    return wert
 
 
 def ueberwachte_ordner():
