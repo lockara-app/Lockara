@@ -14,7 +14,7 @@ from lockara.oberflaeche.i18n import t
 from lockara.kern import ordner
 
 
-def zeigen(app, mit_ordnerauswahl=True):
+def zeigen(app, mit_ordnerauswahl=True, danach=None):
     """Mehrstufige Einfuehrung.
 
     Beim ersten Start (mit_ordnerauswahl=True) fuehrt sie durch fuenf
@@ -29,6 +29,9 @@ def zeigen(app, mit_ordnerauswahl=True):
     Aufbau lehnt sich an die Systemassistenten von macOS an, damit die
     Einfuehrung wie ein Teil des Betriebssystems wirkt und nicht wie
     eine Werbeseite.
+
+    danach: wird aufgerufen, sobald das Fenster zu ist - auch beim
+    Ueberspringen, und erst wenn die gewaehlten Ordner eingetragen sind.
 
     Technisch: EIN Toplevel, dessen Inhaltsbereich pro Schritt geleert
     und neu gezeichnet wird. Die BooleanVars der Ordner-Auswahl liegen
@@ -303,6 +306,13 @@ def zeigen(app, mit_ordnerauswahl=True):
         zeichne()
 
     def abschliessen(uebersprungen):
+        try:
+            _abschliessen(uebersprungen)
+        finally:
+            if danach:
+                app.after(300, danach)
+
+    def _abschliessen(uebersprungen):
         gewaehlte_ordner = []
         if mit_ordnerauswahl:
             gewaehlte_ordner = [p for p, var in checkbox_vars.items() if var.get()]
