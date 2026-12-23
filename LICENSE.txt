@@ -195,8 +195,9 @@ downloaded later.
 The only outgoing connection: on launch, Lockara asks lockara.de (or
 GitHub as a fallback) for the latest version, sending the program
 version and operating system. Only if you agree, a random number is
-added so that your computer is counted anonymously once a day. Both
-can be turned off in the settings. Details:
+added so that your computer is counted anonymously once a day; Lockara
+then asks once a day instead of only on launch. If there is no answer,
+Lockara tries again later. Both can be turned off in the settings. Details:
 https://lockara.de/datenschutz
 
 
