@@ -66,6 +66,9 @@ jobs:
       - name: Scan-Eingang
         run: python -m tests.test_scaneingang
 
+      - name: Nutzungszaehlung
+        run: python -m tests.test_zaehlung
+
   suchqualitaet:
     name: Suchqualitaet (Linux)
     runs-on: ubuntu-latest

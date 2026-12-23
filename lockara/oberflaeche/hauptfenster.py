@@ -553,16 +553,19 @@ class Hauptfenster(ctk.CTk):
         self.lizenz_hinweis_aktualisieren()
         # Abschaltbar (Einstellungen bzw. config.json) - siehe
         # einstellungen.automatische_updatepruefung().
-        if einstellungen.automatische_updatepruefung():
-            if (einstellungen.nutzungszaehlung() is None and not self.ist_erster_start):
-                # Einmalig fragen (ab 1.3.0). Beim allerersten Start nicht:
-                # da steht schon die Einfuehrung im Vordergrund - dann eben
-                # beim naechsten Start. Die Pruefung laeuft erst nach der
-                # Antwort, damit die Nummer ggf. schon mitgeht.
-                self.after(1500, lambda: meldungen.nutzungszaehlung_fragen(
-                    self, lambda: self.pruefe_auf_updates(manuell=False)))
-            else:
-                self.pruefe_auf_updates(manuell=False)
+        self.pruefplan = updates.Pruefplan()
+        self._pruefung_laeuft = False
+        self._hinweis_gezeigt_fuer = None
+        if not self.ist_erster_start and self._zaehlfrage_offen():
+            # Einmalig fragen (ab 1.3.0). Die Pruefung laeuft erst nach der
+            # Antwort, damit die Nummer ggf. schon mitgeht. Beim allerersten
+            # Start kommt die Frage nach der Einfuehrung (zeige_setup_guide).
+            self.after(1500, lambda: self.zaehlfrage_stellen(self._updatepruefung_takt))
+        else:
+            # Erst wenn das Fenster laeuft: kommt die Antwort vorher, laesst
+            # Tk den Hintergrund-Thread nicht zurueckmelden (RuntimeError
+            # "main thread is not in main loop") und das Ergebnis ginge verloren.
+            self.after(1000, self._updatepruefung_takt)
         self.pruefe_index_passt()
 
         if self.ist_erster_start:
@@ -1259,7 +1262,24 @@ class Hauptfenster(ctk.CTk):
         personensuche_dialog.oeffnen(self)
 
     def zeige_setup_guide(self, mit_ordnerauswahl=True):
-        einfuehrung.zeigen(self, mit_ordnerauswahl)
+        # Nach der Einfuehrung beim ersten Start die Zaehlfrage: bis 1.3.0
+        # kam sie erst beim zweiten Start, und wer Lockara nur einmal
+        # ausprobierte, war nie zu sehen.
+        einfuehrung.zeigen(self, mit_ordnerauswahl,
+                           danach=self.zaehlfrage_stellen if mit_ordnerauswahl else None)
+
+    def _zaehlfrage_offen(self):
+        return (einstellungen.automatische_updatepruefung()
+                and einstellungen.nutzungszaehlung() is None)
+
+    def zaehlfrage_stellen(self, danach=None):
+        """Fragt einmalig nach der Nutzungszaehlung. Ein Ja wird sofort
+        gemeldet und nicht erst beim naechsten Takt."""
+        danach = danach or self._automatisch_pruefen
+        if self._zaehlfrage_offen():
+            meldungen.nutzungszaehlung_fragen(self, danach)
+        else:
+            danach()
 
     # ---------- AUTO-UPDATE ----------
 
@@ -1291,23 +1311,58 @@ class Hauptfenster(ctk.CTk):
         Netzwerk die Oberfläche nicht blockiert. Die Abfrage selbst steht
         in kern/updates.py.
         """
-        def _hintergrund():
-            try:
-                nummer = (einstellungen.installations_id()
-                          if einstellungen.nutzungszaehlung() else None)
-                neueste_version, notizen = updates.neueste_fassung_abfragen(nummer)
-            except Exception as e:
-                if manuell:
-                    self.after(0, lambda e=e: self._update_fehlgeschlagen(e))
-                return
+        # Die Nummer hier im Hauptthread holen: beim ersten Mal wird sie in
+        # die config.json geschrieben, und das darf sich nicht mit anderen
+        # Aenderungen dort ueberschneiden.
+        nummer = einstellungen.installations_id() if einstellungen.nutzungszaehlung() else None
 
-            if updates.ist_neuer(neueste_version):
-                self.after(0, lambda: meldungen.update_verfuegbar(
-                    self, neueste_version, updates.DOWNLOAD_ADRESSE, notizen))
-            elif manuell:
-                self.after(0, self._update_aktuell)
+        def _hintergrund():
+            angekommen = []
+            neueste_version, notizen, fehler = None, "", None
+            try:
+                neueste_version, notizen = updates.neueste_fassung_abfragen(
+                    nummer, gemeldet=lambda: angekommen.append(True))
+            except Exception as e:
+                fehler = e
+            self.after(0, lambda: self._pruefung_fertig(
+                manuell, nummer, bool(angekommen), neueste_version, notizen, fehler))
 
         threading.Thread(target=_hintergrund, daemon=True).start()
+
+    def _pruefung_fertig(self, manuell, nummer, angekommen, neueste_version, notizen, fehler):
+        self.pruefplan.ergebnis(fehler is None, angekommen, nummer is not None)
+        if not manuell:
+            self._pruefung_laeuft = False
+        if fehler is not None:
+            if manuell:
+                self._update_fehlgeschlagen(fehler)
+        elif updates.ist_neuer(neueste_version):
+            # Automatisch je Fassung nur einmal, sonst kaeme das Fenster bei
+            # durchlaufendem Rechner jeden Tag wieder.
+            if manuell or self._hinweis_gezeigt_fuer != neueste_version:
+                self._hinweis_gezeigt_fuer = neueste_version
+                meldungen.update_verfuegbar(
+                    self, neueste_version, updates.DOWNLOAD_ADRESSE, notizen)
+        elif manuell:
+            self._update_aktuell()
+
+    def _automatisch_pruefen(self):
+        """Prueft, falls faellig (kern/updates.py: Pruefplan). Liest die
+        Einstellungen jedes Mal neu: Abschalten wirkt sofort."""
+        if (not self._pruefung_laeuft
+                and einstellungen.automatische_updatepruefung()
+                and self.pruefplan.faellig(einstellungen.nutzungszaehlung() is True)):
+            self._pruefung_laeuft = True
+            self.pruefe_auf_updates(manuell=False)
+
+    def _updatepruefung_takt(self):
+        """Schaut jede Minute nach, ob eine Pruefung faellig ist. Kurzer
+        Takt statt eines langen Timers, weil der im Ruhezustand stehen
+        bleibt. Eine Anfrage geht nur hinaus, wenn wirklich eine ansteht."""
+        try:
+            self._automatisch_pruefen()
+        finally:
+            self.after(60_000, self._updatepruefung_takt)
 
     def pruefe_index_passt(self):
         """Prüft beim Start, ob der gespeicherte Index zum aktuellen

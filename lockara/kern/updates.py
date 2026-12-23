@@ -7,9 +7,11 @@ Kennt keine Oberflaeche: das Hinweisfenster baut oberflaeche/dialoge/
 meldungen.py, der Anstoss kommt aus dem Hauptfenster.
 """
 
+import datetime
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -147,11 +149,13 @@ def _eigene_adresse_fragen(installations_id):
     return neueste, release_notizen(daten.get("notizen", ""))
 
 
-def neueste_fassung_abfragen(installations_id=None, eigene_adresse=True):
+def neueste_fassung_abfragen(installations_id=None, eigene_adresse=True, gemeldet=None):
     """Fragt nach der neuesten Fassung: zuerst lockara.de, sonst GitHub.
 
     installations_id: nur mit Einwilligung (einstellungen.nutzungszaehlung);
     ohne sie zaehlt der Server nichts. eigene_adresse=False fragt nur GitHub.
+    gemeldet: wird aufgerufen, wenn lockara.de geantwortet hat. Springt nur
+    GitHub ein, ist die Fassung zwar bekannt, der Start aber nicht gezaehlt.
 
     Rueckgabe: (versionsnummer, notizen) - z. B. ("1.0.7", "• Behebt ...").
     Wirft bei jedem Fehler (kein Netz, GitHub gestoert, Anfragelimit) eine
@@ -159,9 +163,13 @@ def neueste_fassung_abfragen(installations_id=None, eigene_adresse=True):
     """
     if eigene_adresse:
         try:
-            return _eigene_adresse_fragen(installations_id)
+            ergebnis = _eigene_adresse_fragen(installations_id)
         except Exception:
             pass  # weiter mit GitHub
+        else:
+            if gemeldet:
+                gemeldet()
+            return ergebnis
     # Mit eigenem User-Agent anfragen. Ohne einen solchen sendet urllib
     # "Python-urllib/3.x", und Schutzmechanismen vor automatisierten
     # Zugriffen - bei Cloudflare etwa der Bot-Schutz - weisen solche
@@ -184,6 +192,55 @@ def neueste_fassung_abfragen(installations_id=None, eigene_adresse=True):
     # mit reinen Ziffern.
     neueste = str(daten.get("tag_name", "")).strip().lstrip("vV")
     return neueste, release_notizen(daten.get("body", ""))
+
+
+class Pruefplan:
+    """Wann die automatische Pruefung (wieder) an der Reihe ist.
+
+    Bis 1.3.0 gab es genau einen Versuch je Programmstart. Startet Lockara
+    mit der Anmeldung, steht das Netz da oft noch nicht: weder gab es dann
+    einen Update-Hinweis, noch wurde der Rechner gezaehlt. Und wer seinen
+    Mac tagelang laufen laesst, zaehlte nur am ersten Tag.
+
+    Deshalb: nach einem Fehlschlag in wachsenden Abstaenden erneut. Danach
+    ist ohne Einwilligung Ruhe bis zum naechsten Start; mit Einwilligung
+    wird einmal je Tag gemeldet. Der Tag ist wie auf dem Server UTC.
+    Doppelte Meldungen schaden nicht, der Server fuehrt je Nummer und Tag
+    nur eine Zeile."""
+
+    ABSTAENDE_SEK = (60, 5 * 60, 15 * 60, 60 * 60)
+
+    def __init__(self):
+        self.fassung_bekannt = False
+        self.gemeldet_am = None
+        self._fehlversuche = 0
+        self._naechster_versuch = 0.0
+
+    @staticmethod
+    def _tag(jetzt):
+        return datetime.datetime.fromtimestamp(jetzt, datetime.timezone.utc).date()
+
+    def faellig(self, mit_nummer, jetzt=None):
+        jetzt = time.time() if jetzt is None else jetzt
+        offen = (not self.fassung_bekannt
+                 or (mit_nummer and self.gemeldet_am != self._tag(jetzt)))
+        # Der zweite Vergleich faengt eine zurueckgestellte Uhr ab.
+        wartet = 0 < self._naechster_versuch - jetzt <= self.ABSTAENDE_SEK[-1]
+        return offen and not wartet
+
+    def ergebnis(self, fassung_bekannt, gemeldet, mit_nummer, jetzt=None):
+        """Nach jedem Versuch aufrufen."""
+        jetzt = time.time() if jetzt is None else jetzt
+        self.fassung_bekannt = self.fassung_bekannt or fassung_bekannt
+        if gemeldet and mit_nummer:
+            self.gemeldet_am = self._tag(jetzt)
+        if fassung_bekannt and (gemeldet or not mit_nummer):
+            self._fehlversuche = 0
+            self._naechster_versuch = 0.0
+            return
+        stufe = min(self._fehlversuche, len(self.ABSTAENDE_SEK) - 1)
+        self._naechster_versuch = jetzt + self.ABSTAENDE_SEK[stufe]
+        self._fehlversuche += 1
 
 
 def ist_neuer(andere_version):

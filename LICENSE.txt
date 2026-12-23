@@ -53,7 +53,8 @@ Einzige Verbindung nach außen: Beim Start fragt Lockara bei lockara.de
 (ersatzweise GitHub) nach der neuesten Version. Dabei gehen
 Programmversion und Betriebssystem mit. Nur wenn du zustimmst, kommt
 eine zufällige Nummer dazu, damit dein Rechner einmal pro Tag anonym
-gezählt wird. Beides ist in den Einstellungen abschaltbar. Details:
+gezählt wird; Lockara fragt dann einmal täglich statt nur beim Start.
+Kommt keine Antwort, versucht es Lockara später erneut. Beides ist in den Einstellungen abschaltbar. Details:
 https://lockara.de/datenschutz
 
 
